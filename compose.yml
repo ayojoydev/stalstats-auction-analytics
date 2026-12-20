@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: auction
+      POSTGRES_USER: auction
+      POSTGRES_PASSWORD: local-dev-only
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - auction_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auction"]
+      interval: 3s
+      retries: 20
+  web:
+    build: .
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8010:8000"
+    environment:
+      DATABASE_URL: postgresql://auction:local-dev-only@db/auction
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  auction_data:
