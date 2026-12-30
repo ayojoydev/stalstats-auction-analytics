@@ -107,18 +107,21 @@ async def run():
                 if i==len(chunks)-1:payload['reply_markup']=reply_markup or keyboard(chat)
                 await call('sendMessage',**payload)
         pending={}
-        async def report(chat,settings):
+        async def report(chat,settings,growth=False):
             try:
-                from summary_image import render
+                if growth:
+                    from growth_image import render
+                else:
+                    from summary_image import render
                 png=await render(api,base,settings,ITEMS)
                 response=await tg.post(f'https://api.telegram.org/bot{token}/sendPhoto',
                     data={'chat_id':str(chat),'reply_markup':json.dumps(keyboard(chat)),'caption':'StalStats | RU'},
                     files={'photo':('stalstats.png',png,'image/png')})
                 if not response.json().get('ok'):raise RuntimeError('photo_failed')
             except Exception:await send(chat,'Не удалось получить сводку. Попробуйте позже.')
-        def launch_report(chat,settings):
+        def launch_report(chat,settings,growth=False):
             if chat not in pending or pending[chat].done():
-                pending[chat]=asyncio.create_task(report(chat,settings.copy()))
+                pending[chat]=asyncio.create_task(report(chat,settings.copy(),growth=growth))
         while True:
             try:
                 updates=await call('getUpdates',offset=offset,timeout=10,allowed_updates=['message','callback_query'])
@@ -152,9 +155,7 @@ async def run():
                             stats=user_stats(db)
                             await send(chat,f'👥 Пользователей: {stats["total"]}\nЗа 24 часа: {stats["active_24h"]}\nЗа 7 дней: {stats["active_7d"]}\nРассылок включено: {stats["subscriptions"]}');continue
                         if command=='/growth':
-                            from growth import report
-                            try:await send(chat,await report(api,base,settings,ITEMS))
-                            except Exception:await send(chat,'Динамика временно недоступна. Попробуйте позже.')
+                            launch_report(chat,settings,growth=True)
                             continue
                         if command=='/summary':launch_report(chat,settings);continue
                         if command in ('/on','/off'):settings['enabled']=command=='/on'
