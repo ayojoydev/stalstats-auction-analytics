@@ -13,7 +13,26 @@ DEFAULT={'minutes':30,'clusters':[1,10,100,500],'step':1000,'enabled':False}
 def storage():
     db=sqlite3.connect(os.getenv('TELEGRAM_STATE_DB','telegram-state.sqlite3'))
     db.execute('CREATE TABLE IF NOT EXISTS subscriptions(chat INTEGER PRIMARY KEY, settings TEXT NOT NULL, next REAL NOT NULL)')
+    with db:
+        db.execute('CREATE TABLE IF NOT EXISTS bot_users(user_id INTEGER PRIMARY KEY, first_seen REAL, last_seen REAL, interactions INTEGER NOT NULL DEFAULT 0)')
+        # Legacy subscriptions establish existence, not historical activity.
+        db.execute('INSERT OR IGNORE INTO bot_users(user_id) SELECT chat FROM subscriptions')
     return db
+
+def record_activity(db,user_id,now=None):
+    now=time.time() if now is None else now
+    with db:
+        db.execute("""INSERT INTO bot_users VALUES(?,?,?,1)
+          ON CONFLICT(user_id) DO UPDATE SET
+          first_seen=coalesce(bot_users.first_seen,excluded.first_seen),
+          last_seen=excluded.last_seen, interactions=bot_users.interactions+1""",(user_id,now,now))
+
+def user_stats(db,now=None):
+    now=time.time() if now is None else now
+    total,daily,weekly=db.execute("""SELECT count(*),
+        coalesce(sum(last_seen>=?),0),coalesce(sum(last_seen>=?),0) FROM bot_users""",(now-86400,now-7*86400)).fetchone()
+    enabled=sum(bool(json.loads(row[0]).get('enabled')) for row in db.execute('SELECT settings FROM subscriptions'))
+    return dict(total=total,active_24h=daily,active_7d=weekly,subscriptions=enabled)
 
 def read(db,chat):
     row=db.execute('SELECT settings FROM subscriptions WHERE chat=?',(chat,)).fetchone()
@@ -105,6 +124,7 @@ async def run():
                     if query:
                         await call('answerCallbackQuery',callback_query_id=query['id'],text='' if authorized else 'Нет доступа')
                     if not authorized:continue
+                    record_activity(db,user)
                     raw=query.get('data','') if query else m.get('text','')
                     if query and raw.startswith('menu_'):
                         kind=raw.removeprefix('menu_')
@@ -146,5 +166,11 @@ async def run():
                 await asyncio.sleep(10)
 
 if __name__=='__main__':
+    import sys
+    if '--stats' in sys.argv:
+        db=storage()
+        print(json.dumps(user_stats(db)))
+        db.close()
+        raise SystemExit(0)
     try:asyncio.run(run())
     except KeyboardInterrupt:pass
