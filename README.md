@@ -75,3 +75,16 @@ docker compose -f compose.yml -f compose.stalstats.yml up -d --build
 Create the analytics `.env` from `.env.example` first. Leave local API tokens blank
 when using StalStats integration. This deployment remains bound to localhost:8010.
 The overlay does not restart or modify StalStats services.
+
+## Terminal dashboard
+
+On the VPS: `cd /root/stalstats-auction-analytics && python3 cli.py`.
+Default item is the large gift (`q0ng6`). Examples:
+
+```bash
+python3 cli.py --item j0gv7 --clusters 1,10,100,500 --step 1000
+python3 cli.py --item q0ng6 --quantity 100 --units
+watch -n 30 python3 cli.py --item q0ng6
+```
+
+The CLI calls only the local API and never reads credentials.
