@@ -1,11 +1,13 @@
 # Overlay for the documented StalStats VPS installation.
 services:
   db:
+    restart: unless-stopped
     networks:
       default:
         aliases:
           - auction-db
   web:
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://auction:local-dev-only@auction-db/auction
       STALSTATS_CONFIG_FILE: /run/stalstats/config.env
