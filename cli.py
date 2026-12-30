@@ -45,7 +45,7 @@ def render(data,args,previous):
         for n,size in enumerate(args.sizes):
             rows=data['current'].get((item,size),[])
             if not rows:
-                market.add_row(name if n==0 else '',str(size),'—','—','—','—','нет снимка');continue
+                market.add_row(name if n==0 else '',str(size),'—','—','—','—','нет снимка',style=gift_style);continue
             row=rows[-1];old=previous.get((item,size));delta='—'
             if old and old!=row['median']:delta=f'{(row["median"]/old-1)*100:+.1f}%'
             previous[(item,size)]=row['median']
