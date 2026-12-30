@@ -37,7 +37,7 @@ def save(item, entries):
                 c.execute("INSERT INTO sales VALUES('RU',%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",(item,fingerprint,quantity,e['price'],e['time']))
 async def run(items):
     token=os.environ.get('STALCRAFT_TOKEN','').strip()
-    if not token and not os.environ.get('STALCRAFT_USER_TOKENS', '').strip():
+    if not token and not os.environ.get('STALCRAFT_USER_TOKENS', '').strip() and not (os.environ.get('STALSTATS_DATABASE_URL') or os.environ.get('STALSTATS_CONFIG_FILE')):
         return
     async with token_pool.Client() as client:
         while True:

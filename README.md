@@ -33,3 +33,45 @@ Production token-database integration, token refresh, independent reference stat
 `python -m compileall -q .`
 
 Data lives in the Docker named volume `auction_data`. This repository contains no database exports or real tokens. PostgreSQL credentials in Compose are local development defaults.
+
+## StalStats token integration
+
+Set `STALSTATS_DATABASE_URL` and `EXBO_TOKEN_ENCRYPTION_KEY` in the private `.env`.
+The encryption key must match StalStats. Use a DB account with SELECT access to
+`exbo_accounts`. Configure Docker networking so the analytics container can reach
+the StalStats database; `localhost` inside a container refers to that container.
+
+When configured, StalStats is the exclusive token source (no fallback to a local
+key on database errors). Non-expired accounts without `reauth_required_at` are
+loaded and decrypted in memory; the pool reloads before requests at most once per
+minute. Newly refreshed token values automatically replace old ones. Unchanged
+401-disabled tokens remain disabled. StalStats itself owns OAuth token refresh;
+this service never changes accounts or rotates refresh tokens. Run the existing
+StalStats refresher alongside it. An empty/unavailable pool pauses collection
+through the normal retry cycle; the last successful market snapshot stays visible.
+
+Production connection and deployment are not configured by this repository.
+
+### Existing VPS configuration
+
+The StalStats deployment documentation identifies `/root/ScStatsBot/config/.env`
+and the database container `scstats_db`. `compose.stalstats.yml` mounts that file
+read-only. Only DATABASE_URL and EXBO_TOKEN_ENCRYPTION_KEY are used; the database
+hostname is resolved as `scstats_db`, while analytics keeps its own database.
+The original environment file is never copied into this repository.
+
+Find the existing network on the VPS:
+
+```bash
+docker inspect scstats_db --format '{{json .NetworkSettings.Networks}}'
+```
+
+Set `STALSTATS_NETWORK` to that network name in the analytics private `.env`, then:
+
+```bash
+docker compose -f compose.yml -f compose.stalstats.yml up -d --build
+```
+
+Create the analytics `.env` from `.env.example` first. Leave local API tokens blank
+when using StalStats integration. This deployment remains bound to localhost:8010.
+The overlay does not restart or modify StalStats services.

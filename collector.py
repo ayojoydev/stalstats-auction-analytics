@@ -28,7 +28,7 @@ async def fetch_lots(client, item):
 
 async def run(items, ingest, Snapshot, Lot):
     token = os.environ.get('STALCRAFT_TOKEN', '').strip()
-    if not token and not os.environ.get('STALCRAFT_USER_TOKENS', '').strip():
+    if not token and not os.environ.get('STALCRAFT_USER_TOKENS', '').strip() and not (os.environ.get('STALSTATS_DATABASE_URL') or os.environ.get('STALSTATS_CONFIG_FILE')):
         return
     async with token_pool.Client() as client:
         while True:

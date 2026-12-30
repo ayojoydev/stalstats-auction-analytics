@@ -1,4 +1,4 @@
-﻿"""Shared token pool for both auction collectors. No credentials in diagnostics."""
+"""Shared token pool for both auction collectors. No credentials in diagnostics."""
 import asyncio
 import os
 import time
@@ -53,6 +53,33 @@ def shared_pool():
         _pool=Pool(tokens,interval=max(0.1,float(os.environ.get('AUCTION_TOKEN_INTERVAL','1'))),concurrency=max(1,int(os.environ.get('AUCTION_CONCURRENCY','2'))))
     return _pool
 
+_reload_lock=asyncio.Lock()
+_last_load=0.0
+
+async def configured_pool():
+    global _last_load, _pool
+    pool=shared_pool()
+    if not (os.environ.get('STALSTATS_DATABASE_URL') or os.environ.get('STALSTATS_CONFIG_FILE')):
+        return pool
+    async with _reload_lock:
+        if time.monotonic()-_last_load>=60:
+            import stalstats_tokens
+            tokens=await asyncio.to_thread(stalstats_tokens.load_tokens)
+            async with pool.lock:
+                previous={token:(pool.ready[i],i in pool.disabled) for i,token in enumerate(pool.tokens)}
+                replacement=Pool(tokens,interval=pool.interval,concurrency=2)
+                replacement.slots=pool.slots
+                replacement.client=pool.client
+                replacement.ready=[previous.get(t,(0,False))[0] for t in tokens]
+                replacement.disabled={i for i,t in enumerate(tokens) if previous.get(t,(0,False))[1]}
+                _pool=replacement
+                pool=replacement
+            _last_load=time.monotonic()
+    return _pool
+
 class Client:
-    async def __aenter__(self):return shared_pool()
+    async def __aenter__(self):return self
     async def __aexit__(self,*args):pass
+    async def get(self,url,**kwargs):
+        pool=await configured_pool()
+        return await pool.get(url,**kwargs)

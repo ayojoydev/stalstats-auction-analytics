@@ -1,0 +1,14 @@
+# Overlay for the documented StalStats VPS installation.
+services:
+  web:
+    environment:
+      STALSTATS_CONFIG_FILE: /run/stalstats/config.env
+    volumes:
+      - /root/ScStatsBot/config/.env:/run/stalstats/config.env:ro
+    networks:
+      - default
+      - stalstats
+networks:
+  stalstats:
+    external: true
+    name: ${STALSTATS_NETWORK:?Set the existing Docker network containing scstats_db}
