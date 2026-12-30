@@ -67,8 +67,7 @@ HELP='''📊 Сводки StalStats
 
 async def run():
     token=os.environ.get('TELEGRAM_BOT_TOKEN','').strip()
-    allowed={int(v) for v in os.getenv('TELEGRAM_ALLOWED_USER_IDS','').split(',') if v.strip()}
-    if not token or not allowed:raise SystemExit('Set TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS')
+    if not token:raise SystemExit('Set TELEGRAM_BOT_TOKEN')
     base=os.getenv('ANALYTICS_API_URL','http://127.0.0.1:8010').rstrip('/')
     db=storage();offset=0
     async with httpx.AsyncClient(timeout=45) as tg,httpx.AsyncClient(timeout=20) as api:
@@ -96,7 +95,7 @@ async def run():
                     m=query.get('message',{}) if query else update.get('message',{})
                     user=(query.get('from',{}) if query else m.get('from',{})).get('id')
                     chat=m.get('chat',{}).get('id')
-                    authorized=user in allowed and m.get('chat',{}).get('type')=='private'
+                    authorized=m.get('chat',{}).get('type')=='private'
                     if query:
                         await call('answerCallbackQuery',callback_query_id=query['id'],text='' if authorized else 'Нет доступа')
                     if not authorized:continue
@@ -134,7 +133,7 @@ async def run():
                     except ValueError:await send(chat,'Некорректное значение. /help')
                 for chat,raw,due in db.execute('SELECT chat,settings,next FROM subscriptions').fetchall():
                     settings=json.loads(raw)
-                    if chat in allowed and settings['enabled'] and due<=time.time():
+                    if settings['enabled'] and due<=time.time():
                         await report(chat,settings);save(db,chat,settings)
             except Exception:
                 print('Telegram cycle failed; retrying in 10 seconds',flush=True)

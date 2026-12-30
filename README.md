@@ -91,9 +91,8 @@ The CLI calls only the local API and never reads credentials.
 
 ## Telegram bot
 
-The bot supports private chats only and requires an explicit allowlist of numeric
-Telegram user IDs. Set TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS (comma-separated)
-in the private .env. It does not read StalStats OAuth credentials.
+The bot is available to everyone in private chats. Set TELEGRAM_BOT_TOKEN
+in the private .env. Each chat has its own persistent subscription settings. It does not read StalStats OAuth credentials.
 
 ```bash
 docker compose -f compose.yml -f compose.stalstats.yml -f compose.telegram.yml up -d --build telegram
