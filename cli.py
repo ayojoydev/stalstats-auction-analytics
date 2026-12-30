@@ -40,7 +40,8 @@ def fetch(args):
 def render(data,args,previous):
     market=Table(expand=True,box=None,padding=(0,1))
     for title in ['Подарок','Лот, шт.','Медиана ₽/шт.','Мин. ₽/шт.','Лотов','Изм.','Давность']:market.add_column(title,justify='left' if title=='Подарок' else 'right')
-    for item,name in ITEMS.items():
+    for gift_index,(item,name) in enumerate(ITEMS.items()):
+        gift_style='white on grey15' if gift_index%2==0 else 'white on grey27'
         for n,size in enumerate(args.sizes):
             rows=data['current'].get((item,size),[])
             if not rows:
@@ -48,7 +49,7 @@ def render(data,args,previous):
             row=rows[-1];old=previous.get((item,size));delta='—'
             if old and old!=row['median']:delta=f'{(row["median"]/old-1)*100:+.1f}%'
             previous[(item,size)]=row['median']
-            market.add_row(name if n==0 else '',str(size),number(row['median']),number(row['minimum']),number(row['lots']),delta,age(row['time']))
+            market.add_row(name if n==0 else '',str(size),number(row['median']),number(row['minimum']),number(row['lots']),delta,age(row['time']),style=gift_style)
         market.add_section()
     hist=Table.grid(expand=True);hist.add_column(ratio=1);hist.add_column(ratio=1)
     panels=[]
