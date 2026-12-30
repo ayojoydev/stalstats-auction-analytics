@@ -84,7 +84,13 @@ async def run():
                 if i==len(chunks)-1:payload['reply_markup']=reply_markup or keyboard()
                 await call('sendMessage',**payload)
         async def report(chat,settings):
-            try:await send(chat,await summary(api,base,settings))
+            try:
+                from summary_image import render
+                png=await render(api,base,settings,ITEMS)
+                response=await tg.post(f'https://api.telegram.org/bot{token}/sendPhoto',
+                    data={'chat_id':str(chat),'reply_markup':json.dumps(keyboard()),'caption':'StalStats | RU'},
+                    files={'photo':('stalstats.png',png,'image/png')})
+                if not response.json().get('ok'):raise RuntimeError('photo_failed')
             except Exception:await send(chat,'Не удалось получить сводку. Попробуйте позже.')
         while True:
             try:
