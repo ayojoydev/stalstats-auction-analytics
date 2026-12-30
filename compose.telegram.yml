@@ -1,0 +1,15 @@
+services:
+  telegram:
+    build: .
+    command: ["python", "telegram_bot.py"]
+    env_file: .env
+    environment:
+      ANALYTICS_API_URL: http://web:8000
+      TELEGRAM_STATE_DB: /state/telegram.sqlite3
+    volumes:
+      - telegram_state:/state
+    restart: unless-stopped
+    depends_on:
+      - web
+volumes:
+  telegram_state:

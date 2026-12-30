@@ -88,3 +88,19 @@ watch -n 30 python3 cli.py --item q0ng6
 ```
 
 The CLI calls only the local API and never reads credentials.
+
+## Telegram bot
+
+The bot supports private chats only and requires an explicit allowlist of numeric
+Telegram user IDs. Set TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS (comma-separated)
+in the private .env. It does not read StalStats OAuth credentials.
+
+```bash
+docker compose -f compose.yml -f compose.stalstats.yml -f compose.telegram.yml up -d --build telegram
+```
+
+Commands: /summary, /on, /off, /every 30, /clusters 1,10,100,500, /step 1000,
+/settings, /help. The configured interval is the delivery interval; sales always
+cover the last hour. Subscription settings survive container restarts in a named
+volume. Delivery starts after the first interval following /on. Bot requests do
+not trigger auction scans. Do not run two pollers with the same bot token.
