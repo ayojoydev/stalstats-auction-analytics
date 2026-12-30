@@ -1,4 +1,4 @@
-﻿"""Живая терминальная панель StalStats."""
+"""Живая терминальная панель StalStats."""
 import argparse
 import json
 import time
@@ -77,7 +77,7 @@ def main():
     p.add_argument('--base',default='http://127.0.0.1:8010');p.add_argument('--region',default='RU')
     p.add_argument('--clusters',default='1,10,100,500');p.add_argument('--step',type=int,default=1000)
     p.add_argument('--quantity',type=int,default=0);p.add_argument('--units',action='store_true')
-    p.add_argument('--interval',type=float,default=10);p.add_argument('--once',action='store_true',help='Вывести один снимок')
+    p.add_argument('--fullscreen',action='store_true',help='Alternate screen without scrollback');p.add_argument('--interval',type=float,default=10);p.add_argument('--once',action='store_true',help='Вывести один снимок')
     args=p.parse_args()
     try:args.sizes=list(dict.fromkeys(int(q) for q in args.clusters.split(',')))
     except ValueError:p.error('Размеры кластеров должны быть целыми числами')
@@ -85,6 +85,10 @@ def main():
     console=Console();previous={}
     if args.once:console.print(render(fetch(args),args,previous));return
     try:
+        if not args.fullscreen:
+            while True:
+                console.print(render(fetch(args),args,previous))
+                time.sleep(args.interval)
         with Live(Panel('Подключение к аналитике…'),console=console,screen=True,auto_refresh=False,vertical_overflow='visible') as live:
             while True:
                 live.update(render(fetch(args),args,previous),refresh=True)
