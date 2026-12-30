@@ -98,7 +98,7 @@ async def run():
             # Do not log HTTP exceptions: Telegram URLs contain the bot token.
             r=await tg.post(f'https://api.telegram.org/bot{token}/{method}',json=payload)
             data=r.json()
-            if not data.get('ok'):raise RuntimeError('telegram_request_failed')
+            if not data.get('ok'):raise RuntimeError('telegram_error_'+str(data.get('error_code',0)))
             return data['result']
         async def send(chat,text,reply_markup=None):
             chunks=[text[i:i+3800] for i in range(0,len(text),3800)]
@@ -106,6 +106,7 @@ async def run():
                 payload={'chat_id':chat,'text':chunk}
                 if i==len(chunks)-1:payload['reply_markup']=reply_markup or keyboard(chat)
                 await call('sendMessage',**payload)
+        pending={}
         async def report(chat,settings):
             try:
                 from summary_image import render
@@ -115,6 +116,9 @@ async def run():
                     files={'photo':('stalstats.png',png,'image/png')})
                 if not response.json().get('ok'):raise RuntimeError('photo_failed')
             except Exception:await send(chat,'Не удалось получить сводку. Попробуйте позже.')
+        def launch_report(chat,settings):
+            if chat not in pending or pending[chat].done():
+                pending[chat]=asyncio.create_task(report(chat,settings.copy()))
         while True:
             try:
                 updates=await call('getUpdates',offset=offset,timeout=10,allowed_updates=['message','callback_query'])
@@ -152,7 +156,7 @@ async def run():
                             try:await send(chat,await report(api,base,settings,ITEMS))
                             except Exception:await send(chat,'Динамика временно недоступна. Попробуйте позже.')
                             continue
-                        if command=='/summary':await report(chat,settings);continue
+                        if command=='/summary':launch_report(chat,settings);continue
                         if command in ('/on','/off'):settings['enabled']=command=='/on'
                         elif command=='/every':
                             value=int(arg)
@@ -174,10 +178,10 @@ async def run():
                 for chat,raw,due in db.execute('SELECT chat,settings,next FROM subscriptions').fetchall():
                     settings=json.loads(raw)
                     if settings['enabled'] and due<=time.time():
-                        await report(chat,settings);save(db,chat,settings)
-            except Exception:
-                print('Telegram cycle failed; retrying in 10 seconds',flush=True)
-                await asyncio.sleep(10)
+                        launch_report(chat,settings);save(db,chat,settings)
+            except Exception as exc:
+                print('Telegram cycle failed: '+type(exc).__name__+'; retrying in 2 seconds',flush=True)
+                await asyncio.sleep(2)
 
 if __name__=='__main__':
     import sys

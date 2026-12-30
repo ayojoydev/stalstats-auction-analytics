@@ -5,15 +5,14 @@ from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw, ImageFont
 
 async def render(api,base,settings,items):
-    groups=[]
-    for item,name in items.items():
-        rows=[]
-        for size in settings['clusters']:
-            r=await api.get(base+'/api/current',params={'item':item,'quantity':size});r.raise_for_status()
-            rows.append((size,r.json()))
-        r=await api.get(base+'/api/sales',params={'item':item,'step':settings['step']});r.raise_for_status()
-        groups.append((name,rows,r.json()))
-    return draw(groups,settings)
+    import asyncio
+    async def get(path,params):
+        r=await api.get(base+path,params=params);r.raise_for_status();return r.json()
+    async def group(item,name):
+        values=await asyncio.gather(*(get('/api/current',{'item':item,'quantity':size}) for size in settings['clusters']),get('/api/sales',{'item':item,'step':settings['step']}))
+        return name,list(zip(settings['clusters'],values[:-1])),values[-1]
+    groups=await asyncio.gather(*(group(item,name) for item,name in items.items()))
+    return await asyncio.to_thread(draw,groups,settings)
 
 def draw(groups,settings):
     def font(n,bold=False):
