@@ -1,4 +1,4 @@
-﻿"""Telegram summaries. Run separately: python telegram_bot.py."""
+"""Telegram summaries. Run separately: python telegram_bot.py."""
 import asyncio
 import json
 import os
@@ -40,6 +40,21 @@ async def summary(api,base,settings):
     parts.append('Дорогие выбросы исключены. API может задерживать данные.')
     return '\n\n'.join(parts)
 
+def keyboard():
+    def button(text,data):return {'text':text,'callback_data':data}
+    return {'inline_keyboard':[
+      [button('📊 Сводка сейчас','summary')],
+      [button('▶ Включить','on'),button('⏸ Выключить','off')],
+      [button('Период отправки','menu_interval'),button('Размеры лотов','menu_clusters')],
+      [button('Шаг цены','menu_step'),button('Мои настройки','settings')]]}
+
+def submenu(kind):
+    choices={
+      'interval':[('5 минут','every 5'),('15 минут','every 15'),('30 минут','every 30'),('1 час','every 60'),('3 часа','every 180'),('Сутки','every 1440')],
+      'clusters':[('Все: 1 / 10 / 100 / 500','clusters 1,10,100,500'),('Только 1','clusters 1'),('Только 10','clusters 10'),('Только 100','clusters 100'),('Только 500','clusters 500')],
+      'step':[('100 ?','step 100'),('500 ?','step 500'),('1 000 ?','step 1000'),('5 000 ?','step 5000')]}
+    return {'inline_keyboard':[[{'text':text,'callback_data':data}] for text,data in choices[kind]]+[[{'text':'⬅ Главное меню','callback_data':'home'}]]}
+
 HELP='''📊 Сводки StalStats
 /summary — сводка сейчас
 /on — включить рассылку
@@ -63,21 +78,40 @@ async def run():
             data=r.json()
             if not data.get('ok'):raise RuntimeError('telegram_request_failed')
             return data['result']
-        async def send(chat,text):
-            for start in range(0,len(text),3800):await call('sendMessage',chat_id=chat,text=text[start:start+3800])
+        async def send(chat,text,reply_markup=None):
+            chunks=[text[i:i+3800] for i in range(0,len(text),3800)]
+            for i,chunk in enumerate(chunks):
+                payload={'chat_id':chat,'text':chunk}
+                if i==len(chunks)-1:payload['reply_markup']=reply_markup or keyboard()
+                await call('sendMessage',**payload)
         async def report(chat,settings):
             try:await send(chat,await summary(api,base,settings))
             except Exception:await send(chat,'Не удалось получить сводку. Попробуйте позже.')
         while True:
             try:
-                updates=await call('getUpdates',offset=offset,timeout=10,allowed_updates=['message'])
+                updates=await call('getUpdates',offset=offset,timeout=10,allowed_updates=['message','callback_query'])
                 for update in updates:
                     offset=update['update_id']+1
-                    m=update.get('message',{});user=m.get('from',{}).get('id');chat=m.get('chat',{}).get('id')
-                    if user not in allowed or m.get('chat',{}).get('type')!='private':continue
-                    text=m.get('text','').strip().split(maxsplit=1)
+                    query=update.get('callback_query')
+                    m=query.get('message',{}) if query else update.get('message',{})
+                    user=(query.get('from',{}) if query else m.get('from',{})).get('id')
+                    chat=m.get('chat',{}).get('id')
+                    authorized=user in allowed and m.get('chat',{}).get('type')=='private'
+                    if query:
+                        await call('answerCallbackQuery',callback_query_id=query['id'],text='' if authorized else 'Нет доступа')
+                    if not authorized:continue
+                    raw=query.get('data','') if query else m.get('text','')
+                    if query and raw.startswith('menu_'):
+                        kind=raw.removeprefix('menu_')
+                        if kind in ('interval','clusters','step'):
+                            titles={'interval':'Как часто отправлять сводку?','clusters':'Какие размеры лотов показывать?','step':'Выберите шаг цены'}
+                            await send(chat,titles[kind],submenu(kind))
+                        continue
+                    if query and raw=='home':await send(chat,'📊 StalStats · главное меню');continue
+                    text=raw.strip().split(maxsplit=1)
                     if not text:continue
-                    command=text[0].split('@')[0];arg=text[1] if len(text)>1 else '';settings=read(db,chat)
+                    command='/'+text[0].lstrip('/').split('@')[0]
+                    arg=text[1] if len(text)>1 else '';settings=read(db,chat)
                     try:
                         if command=='/summary':await report(chat,settings);continue
                         if command in ('/on','/off'):settings['enabled']=command=='/on'
