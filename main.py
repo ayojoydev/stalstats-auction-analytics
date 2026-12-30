@@ -134,9 +134,18 @@ def current(item: str, region: str='RU', quantity: int=1):
 def growth(item: str):
     with connect() as db:
         coverage=db.execute('SELECT started,updated FROM sales_coverage WHERE item=%s',(item,)).fetchone()
-        if not coverage:
-            return dict(comparable=False,updated=None,clusters=[])
-        start,end=coverage
+        earliest,latest=db.execute("SELECT min(time),max(time) FROM sales WHERE item=%s AND region='RU'",(item,)).fetchone()
+        historical=False
+        if coverage:
+            start,end=coverage
+            if earliest and earliest<start:
+                start=earliest
+                historical=True
+        elif earliest:
+            start,end=earliest,datetime.now(timezone.utc)
+            historical=True
+        else:
+            return dict(comparable=False,updated=None,clusters=[],historical=False)
         rows=db.execute("""SELECT quantity, time >= %s-interval '1 hour' AS recent,
           count(*),sum(quantity),percentile_cont(0.5) WITHIN GROUP(ORDER BY price/quantity)
           FROM sales WHERE item=%s AND region='RU' AND time>=%s-interval '2 hours' AND time<%s
@@ -146,4 +155,4 @@ def growth(item: str):
         empty=lambda:dict(sales=0,units=0,median=None)
         row=groups.setdefault(quantity,dict(quantity=quantity,current=empty(),previous=empty()))
         row['current' if recent else 'previous']=dict(sales=count,units=int(units),median=float(price))
-    return dict(comparable=(end-start).total_seconds()>=7200,updated=end.isoformat(),clusters=list(groups.values()))
+    return dict(comparable=(end-start).total_seconds()>=7200,updated=end.isoformat(),clusters=list(groups.values()),historical=historical)

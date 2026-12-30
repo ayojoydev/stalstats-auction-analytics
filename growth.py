@@ -10,6 +10,8 @@ async def report(api,base,settings,items):
     for item,name in items.items():
         r=await api.get(base+'/api/growth',params={'item':item});r.raise_for_status();data=r.json()
         lines.append('\n'+name+' подарок')
+        if data.get('historical'):
+            lines.append('С учётом старых записей; полнота прошлых периодов не подтверждена')
         if data['updated']:
             age=int((datetime.now(timezone.utc)-datetime.fromisoformat(data['updated'])).total_seconds()/60)
             lines.append(f'Данные обновлены {max(0,age)} мин назад')
