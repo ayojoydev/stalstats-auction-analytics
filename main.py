@@ -130,3 +130,20 @@ def current(item: str, region: str='RU', quantity: int=1):
     with connect() as db:
         row=db.execute('SELECT updated,median,minimum,lots FROM market_current WHERE region=%s AND item=%s AND quantity=%s',(region.upper(),item,quantity)).fetchone()
     return [] if row is None else [dict(time=row[0].isoformat(),median=float(row[1]),minimum=float(row[2]),lots=row[3])]
+@app.get('/api/growth')
+def growth(item: str):
+    with connect() as db:
+        coverage=db.execute('SELECT started,updated FROM sales_coverage WHERE item=%s',(item,)).fetchone()
+        if not coverage:
+            return dict(comparable=False,updated=None,clusters=[])
+        start,end=coverage
+        rows=db.execute("""SELECT quantity, time >= %s-interval '1 hour' AS recent,
+          count(*),sum(quantity),percentile_cont(0.5) WITHIN GROUP(ORDER BY price/quantity)
+          FROM sales WHERE item=%s AND region='RU' AND time>=%s-interval '2 hours' AND time<%s
+          GROUP BY quantity,recent""",(end,item,end,end)).fetchall()
+    groups={}
+    for quantity,recent,count,units,price in rows:
+        empty=lambda:dict(sales=0,units=0,median=None)
+        row=groups.setdefault(quantity,dict(quantity=quantity,current=empty(),previous=empty()))
+        row['current' if recent else 'previous']=dict(sales=count,units=int(units),median=float(price))
+    return dict(comparable=(end-start).total_seconds()>=7200,updated=end.isoformat(),clusters=list(groups.values()))

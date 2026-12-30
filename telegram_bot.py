@@ -59,13 +59,17 @@ async def summary(api,base,settings):
     parts.append('Дорогие выбросы исключены. API может задерживать данные.')
     return '\n\n'.join(parts)
 
-def keyboard():
+def keyboard(chat=None):
     def button(text,data):return {'text':text,'callback_data':data}
-    return {'inline_keyboard':[
+    result={'inline_keyboard':[
       [button('📊 Сводка сейчас','summary')],
       [button('▶ Включить','on'),button('⏸ Выключить','off')],
       [button('Период отправки','menu_interval'),button('Размеры лотов','menu_clusters')],
-      [button('Шаг цены','menu_step'),button('Мои настройки','settings')]]}
+      [button('Шаг цены','menu_step'),button('Мои настройки','settings')],
+      [button('📈 Динамика спроса и цен','growth')]]}
+    if str(chat) in os.getenv('TELEGRAM_ADMIN_IDS','').split(','):
+        result['inline_keyboard'].append([button('🔐 Статистика бота','admin_stats')])
+    return result
 
 def submenu(kind):
     choices={
@@ -100,14 +104,14 @@ async def run():
             chunks=[text[i:i+3800] for i in range(0,len(text),3800)]
             for i,chunk in enumerate(chunks):
                 payload={'chat_id':chat,'text':chunk}
-                if i==len(chunks)-1:payload['reply_markup']=reply_markup or keyboard()
+                if i==len(chunks)-1:payload['reply_markup']=reply_markup or keyboard(chat)
                 await call('sendMessage',**payload)
         async def report(chat,settings):
             try:
                 from summary_image import render
                 png=await render(api,base,settings,ITEMS)
                 response=await tg.post(f'https://api.telegram.org/bot{token}/sendPhoto',
-                    data={'chat_id':str(chat),'reply_markup':json.dumps(keyboard()),'caption':'StalStats | RU'},
+                    data={'chat_id':str(chat),'reply_markup':json.dumps(keyboard(chat)),'caption':'StalStats | RU'},
                     files={'photo':('stalstats.png',png,'image/png')})
                 if not response.json().get('ok'):raise RuntimeError('photo_failed')
             except Exception:await send(chat,'Не удалось получить сводку. Попробуйте позже.')
@@ -138,6 +142,16 @@ async def run():
                     command='/'+text[0].lstrip('/').split('@')[0]
                     arg=text[1] if len(text)>1 else '';settings=read(db,chat)
                     try:
+                        if command=='/admin_stats':
+                            if str(user) not in os.getenv('TELEGRAM_ADMIN_IDS','').split(','):
+                                await send(chat,'Нет доступа');continue
+                            stats=user_stats(db)
+                            await send(chat,f'👥 Пользователей: {stats["total"]}\nЗа 24 часа: {stats["active_24h"]}\nЗа 7 дней: {stats["active_7d"]}\nРассылок включено: {stats["subscriptions"]}');continue
+                        if command=='/growth':
+                            from growth import report
+                            try:await send(chat,await report(api,base,settings,ITEMS))
+                            except Exception:await send(chat,'Динамика временно недоступна. Попробуйте позже.')
+                            continue
                         if command=='/summary':await report(chat,settings);continue
                         if command in ('/on','/off'):settings['enabled']=command=='/on'
                         elif command=='/every':

@@ -10,6 +10,7 @@ def db():
     return psycopg.connect(os.environ['DATABASE_URL'])
 def initialize():
     with db() as c:
+        c.execute('CREATE TABLE IF NOT EXISTS sales_coverage(item text PRIMARY KEY, started timestamptz, updated timestamptz)')
         c.execute('''CREATE TABLE IF NOT EXISTS sales(region text,item text,fingerprint text,quantity int,price numeric,time timestamptz, PRIMARY KEY(region,item,fingerprint))''')
         c.execute('CREATE INDEX IF NOT EXISTS sales_lookup ON sales(region,item,time)')
 def save(item, entries):
@@ -18,6 +19,7 @@ def save(item, entries):
         if e['amount']>0 and e['price']>0:
             groups.setdefault(e['amount'],[]).append(e)
     with db() as c:
+        c.execute("INSERT INTO sales_coverage VALUES(%s,now(),now()) ON CONFLICT(item) DO UPDATE SET started=CASE WHEN sales_coverage.updated<now()-interval '1 hour' THEN now() ELSE sales_coverage.started END, updated=now()",(item,))
         c.execute("DELETE FROM sales WHERE time < now()-interval '30 days'")
         for quantity,group in groups.items():
             previous=c.execute("SELECT price/quantity FROM sales WHERE item=%s AND region='RU' AND quantity=%s AND time>=now()-interval '1 hour'",(item,quantity)).fetchall()
