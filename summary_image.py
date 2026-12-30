@@ -1,4 +1,4 @@
-﻿"""Server-side PNG summary; no external rendering services."""
+"""Server-side PNG summary; no external rendering services."""
 from io import BytesIO
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -27,14 +27,16 @@ def draw(groups,settings):
     for index,(name,rows,data) in enumerate(groups):
         d.rounded_rectangle((24,y,1376,y+block-12),radius=15,fill='#1d2935' if index%2==0 else '#273541')
         d.text((44,y+12),name+' подарок',font=font(25,True),fill='white')
-        d.text((44,y+52),'Лот, шт.       Медиана ₽/шт.       Минимум ₽/шт.       Лотов       Снимок, МСК',font=font(18),fill='#8ea4b7')
+        columns=[44,230,510,820,1030]
+        headers=['\u041b\u043e\u0442, \u0448\u0442.','\u041c\u0435\u0434\u0438\u0430\u043d\u0430 \u20bd/\u0448\u0442.','\u041c\u0438\u043d\u0438\u043c\u0443\u043c \u20bd/\u0448\u0442.','\u041b\u043e\u0442\u043e\u0432','\u0421\u043d\u0438\u043c\u043e\u043a, \u041c\u0421\u041a']
+        for x,title in zip(columns,headers):d.text((x,y+52),title,font=font(18),fill='#8ea4b7')
         ry=y+85
         for size,values in rows:
             if values:
                 r=values[-1];stamp=datetime.fromisoformat(r['time']).astimezone(ZoneInfo('Europe/Moscow')).strftime('%d.%m %H:%M')
                 values=[str(size),num(r['median']),num(r['minimum']),str(r['lots']),stamp]
             else:values=[str(size),'нет снимка','—','—','—']
-            for x,value in zip([44,230,510,820,1030],values):d.text((x,ry),value,font=font(20),fill='#e8f0f7')
+            for x,value in zip(columns,values):d.text((x,ry),value,font=font(20),fill='#e8f0f7')
             ry+=30
         bins=data['bins'];total=sum(b['sales'] for b in bins)
         d.text((44,ry+8),f'Продажи за час: {total} сделок · топ-3 диапазона цены',font=font(18),fill='#63d4ff')
